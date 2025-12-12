@@ -1,165 +1,163 @@
-import api.AdminResource;
+
+import api.HotelResource;
 import model.customer.Customer;
+import model.reservation.Reservation;
+import model.reservation.Penalty;
+import model.reservation.ServiceItem;
 import model.room.IRoom;
 import model.room.Room;
 import model.room.enums.RoomType;
 
+import service.customer.CustomerService;
+import service.reservation.ReservationService;
+
 import java.util.Collection;
-import java.util.Collections;
 import java.util.Scanner;
 
 public class AdminMenu {
 
-    private static final AdminResource adminResource = AdminResource.getSingleton();
+    private static final Scanner scanner = new Scanner(System.in);
+
+    private static final CustomerService customerService = CustomerService.getSingleton();
+    private static final ReservationService reservationService = ReservationService.getSingleton();
+    private static final HotelResource hotelResource = HotelResource.getSingleton();
 
     public static void adminMenu() {
-        String line = "";
-        final Scanner scanner = new Scanner(System.in);
 
-        printMenu();
+        while (true) {
+            printAdminMenu();
+            String input = scanner.nextLine();
 
-        try {
-            do {
-                line = scanner.nextLine();
+            switch (input) {
+                case "1": showAllCustomers(); break;
+                case "2": showAllRooms(); break;
+                case "3": showAllReservations(); break;
+                case "4": addRoom(); break;
+                case "5": addServiceToReservation(); break;
+                case "6": addPenaltyToReservation(); break;
+                case "7": viewBill(); break;
+                case "8": return;
 
-                if (line.length() == 1) {
-                    switch (line.charAt(0)) {
-                        case '1':
-                            displayAllCustomers();
-                            break;
-                        case '2':
-                            displayAllRooms();
-                            break;
-                        case '3':
-                            displayAllReservations();
-                            break;
-                        case '4':
-                            addRoom();
-                            break;
-                        case '5':
-                            MainMenu.printMainMenu();
-                            break;
-                        default:
-                            System.out.println("Unknown action\n");
-                            break;
-                    }
-                } else {
-                    System.out.println("Error: Invalid action\n");
-                }
-            } while (line.charAt(0) != '5' || line.length() != 1);
-        } catch (StringIndexOutOfBoundsException ex) {
-            System.out.println("Empty input received. Exiting program...");
-        }
-    }
-
-    private static void printMenu() {
-        System.out.print("\nAdmin Menu\n" +
-                "--------------------------------------------\n" +
-                "1. See all Customers\n" +
-                "2. See all Rooms\n" +
-                "3. See all Reservations\n" +
-                "4. Add a Room\n" +
-                "5. Back to Main Menu\n" +
-                "--------------------------------------------\n" +
-                "Please select a number for the menu option:\n");
-    }
-
-private static void addRoom() {
-        final Scanner scanner = new Scanner(System.in);
-
-        System.out.println("Enter room number:");
-        final String roomNumber = scanner.nextLine();
-
-        System.out.println("Enter price per night:");
-        final double roomPrice = enterRoomPrice(scanner);
-
-        System.out.println("Enter room type: 1 for single bed, 2 for double bed:");
-        final RoomType roomType = enterRoomType(scanner);
-        
-        int floor = 1; 
-        try {
-            if (roomNumber.length() > 0 && Character.isDigit(roomNumber.charAt(0))) {
-                floor = Character.getNumericValue(roomNumber.charAt(0));
+                default:
+                    System.out.println("Invalid option.");
+                    break;
             }
-        } catch (Exception e) {
-            System.out.println("Could not auto-detect floor, setting to 1");
-        }
-
-        final Room room = new Room(roomNumber, roomPrice, roomType, floor);
-
-        adminResource.addRoom(Collections.singletonList(room));
-        System.out.println("Room added successfully!");
-
-        System.out.println("Would like to add another room? Y/N");
-        addAnotherRoom();
-    }
-
-    private static double enterRoomPrice(final Scanner scanner) {
-        try {
-            return Double.parseDouble(scanner.nextLine());
-        } catch (NumberFormatException exp) {
-            System.out.println("Invalid room price! Please, enter a valid double number. " +
-                    "Decimals should be separated by point (.)");
-            return enterRoomPrice(scanner);
         }
     }
 
-    private static RoomType enterRoomType(final Scanner scanner) {
-        try {
-            return RoomType.valueOfLabel(scanner.nextLine());
-        } catch (IllegalArgumentException exp) {
-            System.out.println("Invalid room type! Please, choose 1 for single bed or 2 for double bed:");
-            return enterRoomType(scanner);
-        }
+    private static void printAdminMenu() {
+        System.out.println("\n===== ADMIN MENU =====");
+        System.out.println("1. See All Customers");
+        System.out.println("2. See All Rooms");
+        System.out.println("3. See All Reservations");
+        System.out.println("4. Add a Room");
+        System.out.println("5. Add Extra Service to Reservation");
+        System.out.println("6. Add Penalty to Reservation");
+        System.out.println("7. View Bill of Active Reservation");
+        System.out.println("8. Back to Main Menu");
+        System.out.print("Choose option: ");
     }
 
-    private static void addAnotherRoom() {
-        final Scanner scanner = new Scanner(System.in);
-
-        try {
-            String anotherRoom;
-
-            anotherRoom = scanner.nextLine();
-
-            while ((anotherRoom.charAt(0) != 'Y' && anotherRoom.charAt(0) != 'N')
-                    || anotherRoom.length() != 1) {
-                System.out.println("Please enter Y (Yes) or N (No)");
-                anotherRoom = scanner.nextLine();
-            }
-
-            if (anotherRoom.charAt(0) == 'Y') {
-                addRoom();
-            } else if (anotherRoom.charAt(0) == 'N') {
-                printMenu();
-            } else {
-                addAnotherRoom();
-            }
-        } catch (StringIndexOutOfBoundsException ex) {
-            addAnotherRoom();
-        }
-    }
-
-    private static void displayAllRooms() {
-        Collection<IRoom> rooms = adminResource.getAllRooms();
-
-        if(rooms.isEmpty()) {
-            System.out.println("No rooms found.");
-        } else {
-            adminResource.getAllRooms().forEach(System.out::println);
-        }
-    }
-
-    private static void displayAllCustomers() {
-        Collection<Customer> customers = adminResource.getAllCustomers();
+    private static void showAllCustomers() {
+        Collection<Customer> customers = customerService.getAllCustomers();
 
         if (customers.isEmpty()) {
             System.out.println("No customers found.");
-        } else {
-            adminResource.getAllCustomers().forEach(System.out::println);
+            return;
         }
+
+        customers.forEach(System.out::println);
     }
 
-    private static void displayAllReservations() {
-        adminResource.displayAllReservations();
+    private static void showAllRooms() {
+        Collection<IRoom> rooms = reservationService.getAllRooms();
+
+        if (rooms.isEmpty()) {
+            System.out.println("No rooms found.");
+            return;
+        }
+
+        rooms.forEach(System.out::println);
+    }
+
+    private static void showAllReservations() {
+        reservationService.printAllReservation();
+    }
+
+    private static void addRoom() {
+        System.out.println("Enter Room Number:");
+        String roomNum = scanner.nextLine();
+
+        System.out.println("Enter Price:");
+        double price = Double.parseDouble(scanner.nextLine());
+
+        System.out.println("Enter Type (1 = Single, 2 = Double):");
+        int type = Integer.parseInt(scanner.nextLine());
+
+        RoomType roomType = (type == 1) ? RoomType.SINGLE : RoomType.DOUBLE;
+
+        int floor = Character.getNumericValue(roomNum.charAt(0));
+
+        Room room = new Room(roomNum, price, roomType, floor);
+
+        reservationService.addRoom(room);
+
+        System.out.println("Room added successfully!");
+    }
+
+    private static void addServiceToReservation() {
+        System.out.println("Enter customer email:");
+        String email = scanner.nextLine();
+
+        Reservation r = hotelResource.getActiveReservation(email);
+        if (r == null) {
+            System.out.println("No active reservation found.");
+            return;
+        }
+
+        System.out.println("Service name:");
+        String name = scanner.nextLine();
+
+        System.out.println("Service price:");
+        double price = Double.parseDouble(scanner.nextLine());
+
+        r.addService(new ServiceItem(name, price));
+
+        System.out.println("Service added!");
+    }
+
+    private static void addPenaltyToReservation() {
+        System.out.println("Enter customer email:");
+        String email = scanner.nextLine();
+
+        Reservation r = hotelResource.getActiveReservation(email);
+        if (r == null) {
+            System.out.println("No active reservation found.");
+            return;
+        }
+
+        System.out.println("Penalty reason:");
+        String reason = scanner.nextLine();
+
+        System.out.println("Penalty amount:");
+        double amount = Double.parseDouble(scanner.nextLine());
+
+        r.addPenalty(new Penalty(reason, amount));
+
+        System.out.println("Penalty added!");
+    }
+
+    private static void viewBill() {
+        System.out.println("Enter customer email:");
+        String email = scanner.nextLine();
+
+        Reservation r = hotelResource.getActiveReservation(email);
+        if (r == null) {
+            System.out.println("No active reservation.");
+            return;
+        }
+
+        r.calculateTotalBill();
+        System.out.println(r.getBill());
     }
 }

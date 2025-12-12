@@ -1,6 +1,7 @@
 import api.HotelResource;
 import model.reservation.Reservation;
 import model.room.IRoom;
+
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Collection;
@@ -9,173 +10,153 @@ import java.util.Scanner;
 
 public class MainMenu {
 
-    private static final String DEFAULT_DATE_FORMAT = "MM/dd/yyyy";
+    private static final String DATE_FORMAT = "mm/dd/yyyy";
     private static final HotelResource hotelResource = HotelResource.getSingleton();
     private static final Scanner scanner = new Scanner(System.in);
 
     public static void mainMenu() {
-        String input;
 
         while (true) {
             printMainMenu();
-            input = scanner.nextLine();
+            String input = scanner.nextLine();
 
             switch (input) {
-                case "1":
-                    findAndReserveRoom();
-                    break;
-                case "2":
-                    seeMyReservation();
-                    break;
-                case "3":
-                    createAccount();
-                    break;
-                case "4":
-                    checkInMenu();
-                    break;
-                case "5":
-                    checkOutMenu();
-                    break;
-                case "6":
-                    cancelReservationMenu();
-                    break;
-                case "7":
-                    AdminMenu.adminMenu();
-                    break;
-                case "8":
-                    System.out.println("Exiting system...");
-                    return;
-                default:
-                    System.out.println("Invalid option. Try again.");
+                case "1": findAndReserveRoom(); break;
+                case "2": seeMyReservations(); break;
+                case "3": createAccount(); break;
+                case "4": checkIn(); break;
+                case "5": checkOut(); break;
+                case "6": cancelReservation(); break;
+                case "7": viewMyBill(); break;
+                case "8": AdminMenu.adminMenu(); break;
+                case "9": System.out.println("Exiting system..."); return;
+
+                default: System.out.println("Invalid option."); break;
             }
         }
     }
 
     private static void findAndReserveRoom() {
         System.out.println("Enter Check-In Date (MM/dd/yyyy):");
-        Date checkIn = getDateInput();
+        Date checkIn = readDate();
 
         System.out.println("Enter Check-Out Date (MM/dd/yyyy):");
-        Date checkOut = getDateInput();
+        Date checkOut = readDate();
 
         if (checkIn == null || checkOut == null) {
-            System.out.println("Invalid dates. Returning to main menu.");
+            System.out.println("Invalid dates.");
             return;
         }
 
-        Collection<IRoom> availableRooms = hotelResource.findARoom(checkIn, checkOut);
+        Collection<IRoom> rooms = hotelResource.findARoom(checkIn, checkOut);
 
-        if (availableRooms.isEmpty()) {
-            System.out.println("No rooms available on these dates.");
+        if (rooms.isEmpty()) {
+            System.out.println("No rooms available.");
             return;
         }
 
         System.out.println("\nAvailable Rooms:");
-        availableRooms.forEach(System.out::println);
+        rooms.forEach(System.out::println);
 
-        System.out.println("\nWould you like to reserve? (y/n)");
+        System.out.println("Would you like to book a room? (y/n)");
         if (!scanner.nextLine().equalsIgnoreCase("y")) return;
 
         System.out.println("Enter your email:");
         String email = scanner.nextLine();
 
         if (hotelResource.getCustomer(email) == null) {
-            System.out.println("Customer not found. Please create an account first.");
+            System.out.println("Customer not found. Create an account first.");
             return;
         }
 
         System.out.println("Enter room number to reserve:");
         String roomNum = scanner.nextLine();
 
-        if (hotelResource.getRoom(roomNum) == null) {
-            System.out.println("Invalid room number.");
+        IRoom selectedRoom = hotelResource.getRoom(roomNum);
+        if (selectedRoom == null) {
+            System.out.println("Room not found.");
             return;
         }
 
-        Reservation res = hotelResource.bookARoom(email, hotelResource.getRoom(roomNum), checkIn, checkOut);
-        System.out.println("Reservation created successfully!");
+        Reservation res = hotelResource.bookARoom(email, selectedRoom, checkIn, checkOut);
+        System.out.println("\nReservation created!");
         System.out.println(res);
     }
 
-    private static void seeMyReservation() {
+    private static void seeMyReservations() {
         System.out.println("Enter your email:");
         String email = scanner.nextLine();
 
-        Collection<Reservation> reservations = hotelResource.getCustomersReservations(email);
+        Collection<Reservation> list = hotelResource.getCustomersReservations(email);
 
-        if (reservations == null || reservations.isEmpty()) {
+        if (list == null || list.isEmpty()) {
             System.out.println("No reservations found.");
             return;
         }
 
-        reservations.forEach(r -> System.out.println("\n" + r));
+        list.forEach(r -> System.out.println("\n" + r));
     }
 
     private static void createAccount() {
-        System.out.println("Enter Email format: name@domain.com");
+        System.out.println("Email:");
         String email = scanner.nextLine();
 
-        System.out.println("Enter First Name:");
+        System.out.println("First Name:");
         String firstName = scanner.nextLine();
 
-        System.out.println("Enter Last Name:");
+        System.out.println("Last Name:");
         String lastName = scanner.nextLine();
 
         try {
             hotelResource.createACustomer(email, firstName, lastName);
-            System.out.println("Account created successfully!");
-        } catch (IllegalArgumentException e) {
+            System.out.println("Account created!");
+        } catch (Exception e) {
             System.out.println("Error: " + e.getMessage());
         }
     }
 
-
-    private static void checkInMenu() {
+    private static void checkIn() {
         System.out.println("Enter your email:");
         String email = scanner.nextLine();
 
-        boolean success = hotelResource.checkIn(email);
-
-        if (!success) {
-            System.out.println("Check-in failed. No active reservation found OR already checked in.");
+        if (hotelResource.checkIn(email)) {
+            System.out.println("Check-in successful.");
         } else {
-            System.out.println("Checked in successfully!");
+            System.out.println("Check-in failed. No active reservation or already checked-in.");
         }
     }
 
-
-    private static void checkOutMenu() {
+    private static void checkOut() {
         System.out.println("Enter your email:");
         String email = scanner.nextLine();
 
-        System.out.println("Hours early check-in (0 if none):");
-        int early = integerInput();
+        System.out.println("Hours late (0 if none):");
+        int late = readInt();
 
-        System.out.println("Hours late check-out (0 if none):");
-        int late = integerInput();
+        System.out.println("Hours early check-in (0 if none):");
+        int early = readInt();
 
         System.out.println("Lost key? (y/n):");
         boolean lostKey = scanner.nextLine().equalsIgnoreCase("y");
 
         System.out.println("Extra guests (0 if none):");
-        int extraGuests = integerInput();
+        int extraGuests = readInt();
 
         double bill = hotelResource.checkOut(email, late, early, lostKey, extraGuests);
 
         if (bill == -1) {
             System.out.println("No active reservation.");
         } else if (bill == -2) {
-            System.out.println("You must check-in before checking out.");
+            System.out.println("You must check in before checkout.");
         } else if (bill == -3) {
-            System.out.println("Already checked-out.");
+            System.out.println("Already checked out.");
         } else {
-            System.out.println("Checkout successful! Total Bill: $" + bill);
+            System.out.println("\nCheckout complete!");
+            System.out.println("Total Amount (with tax): " + bill + " AZN");
         }
     }
 
-
-
-    private static void cancelReservationMenu() {
+    private static void cancelReservation() {
         System.out.println("Enter your email:");
         String email = scanner.nextLine();
 
@@ -186,21 +167,35 @@ public class MainMenu {
             return;
         }
 
-        res.setCanceled(true);
-        System.out.println("Reservation was successfully canceled. 30% cancellation fee will apply at checkout.");
+        res.cancel();
+        System.out.println("Reservation canceled.");
     }
 
 
-    private static Date getDateInput() {
+    private static void viewMyBill() {
+        System.out.println("Enter your email:");
+        String email = scanner.nextLine();
+
+        Reservation res = hotelResource.getActiveReservation(email);
+
+        if (res == null) {
+            System.out.println("No active reservation.");
+            return;
+        }
+
+        res.calculateTotalBill();
+        System.out.println(res.getBill());
+    }
+
+    private static Date readDate() {
         try {
-            return new SimpleDateFormat(DEFAULT_DATE_FORMAT).parse(scanner.nextLine());
+            return new SimpleDateFormat(DATE_FORMAT).parse(scanner.nextLine());
         } catch (ParseException e) {
-            System.out.println("Invalid date format.");
             return null;
         }
     }
 
-    private static int integerInput() {
+    private static int readInt() {
         try {
             return Integer.parseInt(scanner.nextLine());
         } catch (Exception e) {
@@ -209,19 +204,16 @@ public class MainMenu {
     }
 
     public static void printMainMenu() {
-        System.out.print(
-                "\nHOTEL RESERVATION SYSTEM\n" +
-                "----------------------------------------\n" +
-                "1. Find and Reserve a Room\n" +
-                "2. See My Reservations\n" +
-                "3. Create an Account\n" +
-                "4. Check-In\n" +
-                "5. Check-Out / Billing\n" +
-                "6. Cancel Reservation\n" +
-                "7. Admin Menu\n" +
-                "8. Exit\n" +
-                "----------------------------------------\n" +
-                "Select an option:\n"
-        );
+        System.out.println("\n===== HOTEL SYSTEM =====");
+        System.out.println("1. Find & Reserve a Room");
+        System.out.println("2. See My Reservations");
+        System.out.println("3. Create an Account");
+        System.out.println("4. Check-In");
+        System.out.println("5. Check-Out");
+        System.out.println("6. Cancel Reservation");
+        System.out.println("7. View My Bill");
+        System.out.println("8. Admin Menu");
+        System.out.println("9. Exit");
+        System.out.print("Choose option: ");
     }
 }

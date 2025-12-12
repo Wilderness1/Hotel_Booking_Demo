@@ -2,6 +2,7 @@ package service.reservation;
 
 import model.customer.Customer;
 import model.reservation.Reservation;
+import model.reservation.Penalty;
 import model.room.IRoom;
 import model.room.Room;
 import model.room.enums.RoomType;
@@ -20,103 +21,135 @@ public class ReservationService {
     private ReservationService() {
         initializeDefaultRooms();
     }
-    
-    private void initializeDefaultRooms() {
-        for (int floor = 1; floor <= 3; floor++) {
-            for (int roomNum = 1; roomNum <= 5; roomNum++) {
-                String roomNumber = floor + "0" + roomNum;
-
-                Double price = 100.0 * floor;
-                RoomType type = (roomNum % 2 == 0) ? RoomType.DOUBLE : RoomType.SINGLE;
-
-                Room newRoom = new Room(roomNumber, price, type, floor);
-                addRoom(newRoom);
-            }
-        }
-    }
 
     public static ReservationService getSingleton() {
         return SINGLETON;
     }
 
-    public void addRoom(final IRoom room) {
-        rooms.put(room.getRoomNumber(), room);
+    private void initializeDefaultRooms() {
+        for (int floor = 1; floor <= 3; floor++) {
+            for (int roomNum = 1; roomNum <= 5; roomNum++) {
+
+                String roomNumber = floor + "0" + roomNum;
+                double price = 100.0 * floor;
+                RoomType type = (roomNum % 2 == 0) ? RoomType.DOUBLE : RoomType.SINGLE;
+
+                addRoom(new Room(roomNumber, price, type, floor));
+            }
+        }
     }
 
-    public IRoom getARoom(final String roomNumber) {
-        return rooms.get(roomNumber);
+    public void addRoom(IRoom room) {
+        rooms.put(room.getRoomNumber(), room);
     }
 
     public Collection<IRoom> getAllRooms() {
         return rooms.values();
     }
 
-    public Reservation reserveARoom(final Customer customer, final IRoom room,
-                                    final Date checkInDate, final Date checkOutDate) {
+    public IRoom getARoom(String roomNumber) {
+        return rooms.get(roomNumber);
+    }
 
-        final Reservation reservation = new Reservation(customer, room, checkInDate, checkOutDate);
+    public Reservation reserveARoom(Customer customer, IRoom room, Date checkInDate, Date checkOutDate) {
 
-        Collection<Reservation> customerReservations = reservations.get(customer.getEmail());
-        if (customerReservations == null) {
-            customerReservations = new LinkedList<>();
-        }
+        Reservation reservation = new Reservation(customer, room, checkInDate, checkOutDate);
 
-        customerReservations.add(reservation);
-        reservations.put(customer.getEmail(), customerReservations);
+        reservations.computeIfAbsent(customer.getEmail(), k -> new LinkedList<>());
+        reservations.get(customer.getEmail()).add(reservation);
 
         return reservation;
     }
 
-    public Collection<IRoom> findRooms(final Date checkInDate, final Date checkOutDate) {
+    public Collection<Reservation> getCustomersReservation(Customer customer) {
+        return reservations.get(customer.getEmail());
+    }
+
+    public Collection<Reservation> getAllReservations() {
+        List<Reservation> all = new LinkedList<>();
+        for (Collection<Reservation> list : reservations.values()) {
+            all.addAll(list);
+        }
+        return all;
+    }
+
+    public Reservation getActiveReservation(String email) {
+
+        Collection<Reservation> resList = reservations.get(email);
+        if (resList == null) return null;
+
+        return resList.stream()
+                .filter(r -> !r.isCanceled() && !r.isCheckedOut())
+                .findFirst()
+                .orElse(null);
+    }
+
+    public Collection<IRoom> findRooms(Date checkInDate, Date checkOutDate) {
         return findAvailableRooms(checkInDate, checkOutDate);
     }
 
-    public Collection<IRoom> findAlternativeRooms(final Date checkInDate, final Date checkOutDate) {
-        return findAvailableRooms(addDefaultPlusDays(checkInDate), addDefaultPlusDays(checkOutDate));
+    public Collection<IRoom> findAlternativeRooms(Date checkInDate, Date checkOutDate) {
+        return findAvailableRooms(
+                addDefaultPlusDays(checkInDate),
+                addDefaultPlusDays(checkOutDate)
+        );
     }
 
-    private Collection<IRoom> findAvailableRooms(final Date checkInDate, final Date checkOutDate) {
-        final Collection<Reservation> allReservations = getAllReservations();
-        final Collection<IRoom> notAvailableRooms = new LinkedList<>();
+    private Collection<IRoom> findAvailableRooms(Date in, Date out) {
 
-        for (Reservation reservation : allReservations) {
-            if (reservationOverlaps(reservation, checkInDate, checkOutDate)) {
-                notAvailableRooms.add(reservation.getRoom());
+        List<IRoom> notAvailable = new LinkedList<>();
+
+        for (Reservation r : getAllReservations()) {
+            if (reservationOverlaps(r, in, out)) {
+                notAvailable.add(r.getRoom());
             }
         }
 
         return rooms.values().stream()
-                .filter(room -> notAvailableRooms.stream()
-                        .noneMatch(notAvailableRoom -> notAvailableRoom.equals(room)))
+                .filter(room -> !notAvailable.contains(room))
                 .collect(Collectors.toList());
     }
 
-    public Date addDefaultPlusDays(final Date date) {
-        Calendar calendar = Calendar.getInstance();
-        calendar.setTime(date);
-        calendar.add(Calendar.DATE, RECOMMENDED_ROOMS_DEFAULT_PLUS_DAYS);
-        return calendar.getTime();
+    private boolean reservationOverlaps(Reservation r, Date in, Date out) {
+        return in.before(r.getCheckOutDate()) &&
+                out.after(r.getCheckInDate());
     }
 
-    private boolean reservationOverlaps(final Reservation reservation,
-                                        final Date checkInDate, final Date checkOutDate) {
 
-        return checkInDate.before(reservation.getCheckOutDate())
-                && checkOutDate.after(reservation.getCheckInDate());
+    public boolean checkIn(String email) {
+        Reservation res = getActiveReservation(email);
+
+        if (res == null) return false;
+        if (res.isCheckedIn()) return false;
+
+        res.checkIn();
+        return true;
     }
 
-    public Collection<Reservation> getCustomersReservation(final Customer customer) {
-        return reservations.get(customer.getEmail());
-    }
+    public double checkOut(String email, int hoursLate, int hoursEarly, boolean lostKey, int extraGuests) {
 
-    private Collection<Reservation> getAllReservations() {
-        final Collection<Reservation> allReservations = new LinkedList<>();
+        Reservation res = getActiveReservation(email);
 
-        for (Collection<Reservation> reservations : reservations.values()) {
-            allReservations.addAll(reservations);
-        }
+        if (res == null) return -1;     
+        if (!res.isCheckedIn()) return -2; 
+        if (res.isCheckedOut()) return -3; 
 
-        return allReservations;
+        if (hoursLate > 0)
+            res.addPenalty(new Penalty("Late Checkout (" + hoursLate + " hours)", calculateLateCheckout(hoursLate)));
+
+        if (hoursEarly > 0)
+            res.addPenalty(new Penalty("Early Check-In (" + hoursEarly + " hours)", calculateEarlyCheckIn(hoursEarly)));
+
+        if (lostKey)
+            res.addPenalty(new Penalty("Lost Key", calculateLostKeyFee()));
+
+        if (extraGuests > 0)
+            res.addPenalty(new Penalty("Extra Guests x" + extraGuests, calculateExtraGuestFee(extraGuests)));
+
+        res.calculateTotalBill();
+        res.checkOut();
+
+        return res.getBill().getTotal();
     }
 
     public double calculateLateCheckout(int hoursLate) {
@@ -127,10 +160,6 @@ public class ReservationService {
         return hoursEarly * 15.0;
     }
 
-    public double calculateCancellationFee(double baseCost) {
-        return baseCost * 0.30;
-    }
-
     public double calculateLostKeyFee() {
         return 50.0;
     }
@@ -139,65 +168,16 @@ public class ReservationService {
         return extraGuests * 25.0;
     }
 
-    public Reservation getActiveReservation(String email) {
-        Collection<Reservation> customerRes = reservations.get(email);
-        if (customerRes == null) return null;
-
-        return customerRes.stream()
-                .filter(r -> !r.isCheckedOut() && !r.isCanceled())
-                .findFirst()
-                .orElse(null);
-    }
-
-    public boolean checkIn(String email) {
-        Reservation res = getActiveReservation(email);
-        if (res == null) return false;
-        if (res.isCheckedIn()) return false;
-
-        res.setCheckedIn(true);
-        return true;
-    }
-
-    public double checkOut(String email,
-                           int hoursLate,
-                           int hoursEarly,
-                           boolean lostKey,
-                           int extraGuests) {
-
-        Reservation res = getActiveReservation(email);
-
-        if (res == null) return -1;
-        if (!res.isCheckedIn()) return -2; 
-        if (res.isCheckedOut()) return -3;
-
-        double baseCost = res.calculateRoomCost();
-
-        res.setHoursLate(hoursLate);
-        res.setHoursEarly(hoursEarly);
-        res.setLostKey(lostKey);
-        res.setExtraGuests(extraGuests);
-
-        double lateFee = calculateLateCheckout(hoursLate);
-        double earlyFee = calculateEarlyCheckIn(hoursEarly);
-        double lostKeyFee = lostKey ? calculateLostKeyFee() : 0.0;
-        double extraGuestFee = calculateExtraGuestFee(extraGuests);
-        double cancellationFee = res.isCanceled() ? calculateCancellationFee(baseCost) : 0.0;
-
-        double totalBill = baseCost + lateFee + earlyFee + lostKeyFee + extraGuestFee + cancellationFee;
-
-        res.setCheckedOut(true);
-        return totalBill;
+    public Date addDefaultPlusDays(Date date) {
+        Calendar cal = Calendar.getInstance();
+        cal.setTime(date);
+        cal.add(Calendar.DATE, RECOMMENDED_ROOMS_DEFAULT_PLUS_DAYS);
+        return cal.getTime();
     }
 
     public void printAllReservation() {
-        Collection<Reservation> all = getAllReservations();
-
-        if (all.isEmpty()) {
-            System.out.println("No reservations found.");
-        } else {
-            for (Reservation r : all) {
-                System.out.println(r + "\n");
-            }
+        for (Reservation r : getAllReservations()) {
+            System.out.println(r + "\n");
         }
     }
 }
